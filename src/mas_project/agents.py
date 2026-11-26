@@ -1,0 +1,91 @@
+"""ProcessorAgent (and, in Task 6, HelperAgent).
+
+A processor executes `capacity` ops per step and accepts work it can finish within `deadline_steps`,
+so its limit is capacity x deadline_steps. Work beyond the limit is reported to the distributor.
+
+Needs from the model: mailbox, distributor_id, deadline_steps, key, log(agent, text).
+"""
+import mesa
+
+from mas_project.messages import ACCEPT_PROPOSAL, ASSIGN, CFP, OVERLOAD, PROPOSE, REFUSE, REJECT_PROPOSAL, REPORT_OK
+from mas_project.messages import Message
+from mas_project.tasks import Task, ops
+from mas_project.work import execute
+
+
+
+class ProcessorAgent(mesa.Agent):
+    def __init__(self, model: mesa.Model, capacity: int):
+        super().__init__(model)
+        self.name = f"Processor {self.unique_id}"
+        self.capacity = capacity      # ops executed per step
+        self.queue: list[Task] = []   # accepted, not finished; queue[0] is in progress
+        self.done: list[Task] = []
+        self.progress = 0             # ops already spent on queue[0]
+
+    @property
+    def limit(self) -> int:
+        """Ops it may hold: what it can finish within the deadline."""
+        return self.capacity * self.model.deadline_steps
+
+    @property
+    def queued_ops(self) -> int:
+        return ops(self.queue) - self.progress
+
+    @property
+    def remaining(self) -> int:
+        return self.limit - self.queued_ops
+
+    def step(self) -> None:
+        for msg in self.model.mailbox.receive(self.unique_id):
+            self.handle(msg)
+        self.work()
+
+    def handle(self, msg: Message) -> None:
+        if msg.performative == ASSIGN:
+            self.on_assign(msg.content)
+        elif msg.performative == CFP:
+            self.on_cfp(msg)
+        elif msg.performative == ACCEPT_PROPOSAL:
+            self.queue.extend(msg.content)
+            self.model.log(self, f"took {len(msg.content)} extra tasks ({ops(msg.content)} op), "
+                                 f"queue {self.queued_ops}/{self.limit} op")
+        elif msg.performative == REJECT_PROPOSAL:
+            self.model.log(self, "offer not needed")
+
+    def on_assign(self, tasks: list[Task]) -> None:
+        """Keep every task that still fits, in order; report the rest."""
+        excess = []
+        for task in tasks:
+            if task.cost <= self.remaining:
+                self.queue.append(task)
+            else:
+                excess.append(task)
+        self.model.log(self, f"got {len(tasks)} tasks, kept {self.queued_ops}/{self.limit} op")
+        if excess:
+            self.model.log(self, f"OVERLOADED by {ops(excess)} op")
+            self.model.mailbox.send(self.unique_id, self.model.distributor_id, OVERLOAD, excess)
+        else:
+            self.model.mailbox.send(self.unique_id, self.model.distributor_id, REPORT_OK)
+
+    def on_cfp(self, msg: Message) -> None:
+        if self.remaining > 0:
+            self.model.log(self, f"CFP for {msg.content} op -> PROPOSE {self.remaining} op")
+            self.model.mailbox.send(self.unique_id, msg.sender, PROPOSE, self.remaining, msg.conversation_id)
+        else:
+            self.model.log(self, f"CFP for {msg.content} op -> REFUSE, full")
+            self.model.mailbox.send(self.unique_id, msg.sender, REFUSE, None, msg.conversation_id)
+
+    def work(self) -> None:
+        """Spend up to `capacity` ops on the queue, front first; a task runs for real when its last op is spent."""
+        budget = self.capacity
+        while self.queue and budget:
+            task = self.queue[0]
+            spent = min(task.cost - self.progress, budget)
+            self.progress += spent
+            budget -= spent
+            if self.progress == task.cost:
+                self.queue.pop(0)
+                self.progress = 0
+                self.done.append(task)
+                self.model.log(self, f"T{task.id} done: {execute(task, self.model.key)}")
