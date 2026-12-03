@@ -6,15 +6,15 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any, Callable
 
-ASSIGN = "ASSIGN"                    # distributor -> processor: here is your work
-REPORT_OK = "REPORT_OK"              # processor -> distributor: everything fits
-OVERLOAD = "OVERLOAD"                # processor -> distributor: these tasks don't fit
-CFP = "CFP"                          # distributor -> processors: who can take N extra ops?
-PROPOSE = "PROPOSE"                  # processor -> distributor: I have N ops free
-REFUSE = "REFUSE"                    # processor -> distributor: I'm full
-ACCEPT_PROPOSAL = "ACCEPT_PROPOSAL"  # distributor -> processor: take these tasks
-REJECT_PROPOSAL = "REJECT_PROPOSAL"  # distributor -> processor: not needed this time
-DONE = "DONE"                        # helper -> distributor: finished my tasks
+ASSIGN = "ASSIGN"                    # distributor/dispatcher -> processor/helper: here is your work
+REPORT_OK = "REPORT_OK"              # processor -> dispatcher: everything fits
+OVERLOAD = "OVERLOAD"                # processor -> dispatcher: these tasks don't fit
+CFP = "CFP"                          # dispatcher -> processors: who can take N extra ops?
+PROPOSE = "PROPOSE"                  # processor -> dispatcher: I have N ops free
+REFUSE = "REFUSE"                    # processor -> dispatcher: I'm full
+ACCEPT_PROPOSAL = "ACCEPT_PROPOSAL"  # dispatcher -> processor: take these tasks
+REJECT_PROPOSAL = "REJECT_PROPOSAL"  # dispatcher -> processor: not needed this time
+DONE = "DONE"                        # helper -> dispatcher: finished my tasks
 PERFORMATIVES = {ASSIGN, REPORT_OK, OVERLOAD, CFP, PROPOSE, REFUSE, ACCEPT_PROPOSAL, REJECT_PROPOSAL, DONE}
 
 
@@ -25,7 +25,7 @@ class Message:
     performative: str
     content: Any                 # tasks, an op count, or None, depending on the performative
     sent_step: int
-    conversation_id: int | None  # one per CFP round; lets the distributor spot a late reply to an old round
+    conversation_id: int | None  # one per CFP round; lets the dispatcher spot a late reply to an old round
 
 
 

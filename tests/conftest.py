@@ -13,7 +13,10 @@ class FakeModel(mesa.Model):
         self.deadline_steps = 3
         self.cfp_timeout = 2
         self.strategy = "cfp"
-        self.distributor_id = 0
+        self.dispatcher_id = 0
+        self.helper_ops = 8
+        self.helper_capacity = 4
+        self.helpers = []
         self.key = Fernet.generate_key()
         self.mailbox = Mailbox(lambda: self.steps)
         self.events = []
