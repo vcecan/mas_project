@@ -2,7 +2,7 @@ from mas_project.agents import ProcessorAgent
 from mas_project.messages import ACCEPT_PROPOSAL, ASSIGN, CFP, OVERLOAD, PROPOSE, REFUSE, REPORT_OK, Message
 from mas_project.tasks import Task
 
-DISTRIBUTOR = 0  # the fake model's distributor_id: tests send as id 0 and read its inbox
+DISPATCHER = 0  # the fake model's dispatcher_id: tests send as id 0 and read its inbox
 
 def model():
     return FakeModel()
@@ -12,11 +12,11 @@ def tasks(*costs):
 
 
 def exchange(model, to, performative, content=None, conversation_id=None):
-    """Send one message, run one step, return the replies the distributor gets."""
-    model.mailbox.send(DISTRIBUTOR, to, performative, content, conversation_id)
+    """Send one message, run one step, return the replies the dispatcher gets."""
+    model.mailbox.send(DISPATCHER, to, performative, content, conversation_id)
     model.step()
     model.steps += 1  # replies sent this step are readable from the next
-    return model.mailbox.receive(DISTRIBUTOR)
+    return model.mailbox.receive(DISPATCHER)
 
 
 def test_keeps_what_fits_reports_excess(model):
@@ -57,5 +57,5 @@ def test_executes_capacity_per_step(model):
 def test_accept_proposal_adds_tasks(model):
     p = ProcessorAgent(model, capacity=10)
     before = p.remaining
-    p.handle(Message(DISTRIBUTOR, p.unique_id, ACCEPT_PROPOSAL, tasks(3, 2), 0, None))
+    p.handle(Message(DISPATCHER, p.unique_id, ACCEPT_PROPOSAL, tasks(3, 2), 0, None))
     assert p.remaining == before - 5
