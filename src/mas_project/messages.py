@@ -34,6 +34,7 @@ class Mailbox:
         """clock returns the current step; the model passes `lambda: self.steps`."""
         self._clock = clock
         self._inboxes: dict[int, list[Message]] = defaultdict(list)
+        self.sent = 0  # messages sent so far
 
     def send(self, sender: int, receiver: int, performative: str, content: Any = None,
              conversation_id: int | None = None) -> Message:
@@ -41,6 +42,7 @@ class Mailbox:
             raise ValueError(f"unknown performative {performative!r}")
         msg = Message(sender, receiver, performative, content, self._clock(), conversation_id)
         self._inboxes[receiver].append(msg)
+        self.sent += 1
         return msg
 
     def receive(self, agent_id: int) -> list[Message]:

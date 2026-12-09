@@ -65,7 +65,21 @@ class ProcessorAgent(WorkerAgent):
     def step(self) -> None:
         for msg in self.model.mailbox.receive(self.unique_id):
             self.handle(msg)
+        if self.model.strategy == "queue" and self.model.steps >= 2:
+            self.pull()
         self.work()
+
+    def pull(self) -> None:
+        """Queue strategy: take tasks from the front of the shared queue while the next one fits."""
+        taken = []
+        queue = self.model.shared_queue
+        while queue and queue[0].cost <= self.remaining:
+            task = queue.pop(0)
+            self.queue.append(task)
+            taken.append(task)
+        if taken:
+            self.model.log(self, f"took {len(taken)} tasks ({ops(taken)} op) from the shared queue, "
+                                 f"queue {self.queued_ops}/{self.limit} op")
 
     def handle(self, msg: Message) -> None:
         if msg.performative == ASSIGN:
