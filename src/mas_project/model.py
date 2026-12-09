@@ -32,6 +32,7 @@ class LoadBalancingModel(mesa.Model):
         self.key = Fernet.generate_key()
         self.mailbox = Mailbox(lambda: self.steps)
         self.events: list[tuple[int, str, str]] = []
+        self.shared_queue: list = []  # used only by the "queue" strategy
 
         self.workload = make_workload(n_tasks, self.random, documents if documents is not None else load_documents())
         self.processors = [ProcessorAgent(self, self.random.randint(min_capacity, max_capacity))

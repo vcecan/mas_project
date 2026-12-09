@@ -10,6 +10,7 @@ from mesa.visualization import SolaraViz
 from mesa.visualization.utils import update_counter
 
 from mas_project.model import LoadBalancingModel
+from mas_project.tasks import ops
 
 # Windows may serve .mjs files as plain text; browsers then refuse to load them
 mimetypes.add_type("application/javascript", ".mjs")
@@ -20,7 +21,21 @@ def Summary(model):
     update_counter.get()
     done = sum(len(w.done) for w in [*model.processors, *model.helpers])
     state = "running" if model.running else "finished"
+    if model.distributor.assigned:
+        start = ", ".join(f"{p.name}: {ops(model.distributor.assigned[p.unique_id])} op (limit {p.limit})"
+                          for p in model.processors)
+    else:
+        start = "nothing yet" if model.strategy != "queue" else "nothing, processors take tasks from the shared queue"
+    overload_reports = sum(1 for _, _, text in model.events if text.startswith("OVERLOADED"))
+    over_limit = sum(p.queued_ops > p.limit for p in model.processors)
+    active = sum(h in model.agents for h in model.helpers)
     solara.Markdown(f"**Step {model.steps}** ({state}): {done} of {len(model.workload)} tasks done  \n"
+                    f"**Assigned at start:** {start}  \n"
+                    f"**Overloaded processors (OVERLOAD sent):** {overload_reports}  \n"
+                    f"**Processors over their limit now:** {over_limit}  \n"
+                    f"**Helpers created:** {len(model.helpers)} ({active} still working)  \n"
+                    f"**Messages sent:** {model.mailbox.sent}  \n"
+                    f"**Distributor:** {model.distributor.status()}  \n"
                     f"**Dispatcher:** {model.dispatcher.status()}")
 
 
@@ -35,20 +50,28 @@ def Queues(model):
     ax = fig.subplots()
     names = [w.name for w in workers]
     ax.barh(names, limits, color="#e3e6ea", label="limit")
-    ax.barh(names, [w.queued_ops for w in workers], height=0.5, color="#257de0", label="queued")
+    queued = [w.queued_ops for w in workers]
+    colors = ["#d62728" if q > limit else "#257de0" for q, limit in zip(queued, limits)]
+    ax.barh(names, queued, height=0.5, color=colors, label="queued")
+    if "#d62728" in colors:
+        ax.barh([names[0]], [0], color="#d62728", label="over the limit")
     ax.invert_yaxis()
     ax.set_xlabel("operations")
     ax.spines[["top", "right"]].set_visible(False)
-    ax.legend(frameon=False, loc="lower left", bbox_to_anchor=(0, 1), ncols=2)
-    solara.FigureMatplotlib(fig)
+    ax.legend(frameon=False, loc="lower left", bbox_to_anchor=(0, 1), ncols=3)
+    with solara.Column(style={"max-height": "400px", "overflow-y": "auto", "overflow-x": "hidden"}):  # many helpers: scroll, do not grow
+        solara.FigureMatplotlib(fig)
 
 
 @solara.component
 def Status(model):
     update_counter.get()
-    agents = [model.distributor, model.dispatcher, *model.processors, *model.helpers]
-    rows = "\n".join(f"| {a.name} | {a.status()} |" for a in agents)
-    solara.Markdown(f"### Agents\n| Agent | Status |\n|---|---|\n{rows}")
+    rows = [f"| {a.name} | {a.status()} |" for a in [model.distributor, model.dispatcher, *model.processors]]
+    for h in model.helpers:  # every helper ever created, also the ones that already removed themselves
+        state = "working" if h in model.agents else "finished, removed"
+        rows.append(f"| {h.name} | helps Processor {h.assists}, {state}: {h.status()} |")
+    with solara.Column(style={"max-height": "400px", "overflow-y": "auto"}):
+        solara.Markdown(f"### Agents ({len(rows)})\n| Agent | Status |\n|---|---|\n" + "\n".join(rows))
 
 
 @solara.component
@@ -68,7 +91,7 @@ params = {
     "n_processors": slider("Processors", 6, 2, 10),
     "helper_ops": slider("Operations per helper", 8, 8, 20),
     "strategy": {"type": "Select", "label": "Strategy", "value": "cfp_helpers",
-                 "values": ["random", "cfp", "cfp_helpers"]},
+                 "values": ["random", "queue", "cfp", "cfp_helpers"]},
     "seed": slider("Seed", 7, 1, 50),
 }
 

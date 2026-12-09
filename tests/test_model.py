@@ -27,7 +27,7 @@ def test_same_seed_same_events(docs):
     assert run(seed=42, documents=docs).events == run(seed=42, documents=docs).events
 
 
-@pytest.mark.parametrize("strategy", ["random", "cfp", "cfp_helpers"])
+@pytest.mark.parametrize("strategy", ["random", "queue", "cfp", "cfp_helpers"])
 @pytest.mark.parametrize("seed", [1, 2, 3])
 def test_heavy_load_every_task_once(docs, strategy, seed):
     model = run(seed=seed, documents=docs, strategy=strategy, n_tasks=100)
@@ -38,6 +38,14 @@ def test_heavy_load_every_task_once(docs, strategy, seed):
         assert model.helpers == []
     for h in model.helpers:
         assert sum(t.cost for t in h.done) <= h.max_ops
+
+
+def test_queue_never_overloads(docs):
+    model = LoadBalancingModel(seed=1, documents=docs, strategy="queue", n_tasks=100)
+    while model.running and model.steps < 200:
+        model.step()
+        assert all(p.queued_ops <= p.limit for p in model.processors)
+    assert not model.running and model.mailbox.sent == 0 and model.shared_queue == []
 
 
 def test_heavy_load_creates_helpers(docs):
