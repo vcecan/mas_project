@@ -52,6 +52,7 @@ class WorkerAgent(mesa.Agent):
 
 class ProcessorAgent(WorkerAgent):
     role = "Processor"
+    excess_ops = 0  # ops it could not keep from the initial assignment (sent as OVERLOAD)
 
     @property
     def limit(self) -> int:
@@ -102,6 +103,7 @@ class ProcessorAgent(WorkerAgent):
             else:
                 excess.append(task)
         self.model.log(self, f"got {len(tasks)} tasks, kept {self.queued_ops}/{self.limit} op")
+        self.excess_ops = ops(excess)
         if excess:
             self.model.log(self, f"OVERLOADED by {ops(excess)} op")
             self.model.mailbox.send(self.unique_id, self.model.dispatcher_id, OVERLOAD, excess)
@@ -123,6 +125,7 @@ class HelperAgent(WorkerAgent):
 
     def __init__(self, model: mesa.Model, capacity: int, max_ops: int, assists: int):
         super().__init__(model, capacity)
+        self.name = f"Helper {len(model.helpers) + 1}"  # numbered from 1, not by Mesa's unique_id
         self.max_ops = max_ops
         self.assists = assists  # id of the processor it helps
         self.model.log(self, f"created to help Processor {assists}, can do {max_ops} op")

@@ -79,7 +79,8 @@ class DispatcherAgent(mesa.Agent):
             else:
                 self.pending_overloads[msg.sender] = msg.content
         elif msg.performative == DONE:
-            self.model.log(self, f"Helper {msg.sender} finished {msg.content} op")
+            name = next(h.name for h in self.model.helpers if h.unique_id == msg.sender)
+            self.model.log(self, f"{name} finished {msg.content} op")
         elif msg.performative in (PROPOSE, REFUSE):
             r = self.round
             if r is None or msg.conversation_id != r.id or msg.sender not in r.waiting:
