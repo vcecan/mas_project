@@ -42,7 +42,7 @@ def Summary(model):
                     f"**Overloaded processors (OVERLOAD sent):** {overload_reports}  \n"
                     f"**Processors over their limit now:** {over_limit}  \n"
                     f"**Helpers created:** {len(model.helpers)} ({active} still working)  \n"
-                    f"**Messages sent:** {model.mailbox.sent}")
+                    f"**Messages sent:** {model.messages}" + (" (pulls from the shared queue count as request + reply)" if model.strategy == "queue" else ""))
 
 
 @solara.component
@@ -134,6 +134,9 @@ params = {
     "helper_ops": slider("Operations per helper", 8, 8, 20),
     "strategy": {"type": "Select", "label": "Strategy", "value": "cfp_helpers",
                  "values": ["random", "queue", "cfp", "cfp_helpers"]},
+    # only with cfp_helpers: at most one helper per processor at the same time, each with half the speed of the processor it helps
+    "limited_helpers": {"type": "Checkbox", "label": "Limited helpers (half power, max below)", "value": False},
+    "limited_max_helpers": slider("Max helpers", 10, 1, 50),
     "seed": slider("Seed", 7, 1, 50),
 }
 

@@ -1,5 +1,5 @@
 from mas_project.agents import ProcessorAgent
-from mas_project.messages import ACCEPT_PROPOSAL, ASSIGN, CFP, OVERLOAD, PROPOSE, REFUSE, REPORT_OK, Message
+from mas_project.messages import ACCEPT_PROPOSAL, ASSIGN, BACKLOG, CFP, OVERLOAD, PROPOSE, REFUSE, REPORT_OK, Message
 from mas_project.tasks import Task
 
 DISPATCHER = 0  # the fake model's dispatcher_id: tests send as id 0 and read its inbox
@@ -59,3 +59,28 @@ def test_accept_proposal_adds_tasks(model):
     before = p.remaining
     p.handle(Message(DISPATCHER, p.unique_id, ACCEPT_PROPOSAL, tasks(3, 2), 0, None))
     assert p.remaining == before - 5
+
+
+def test_backlog_is_reported_again(model):
+    """A processor that got a backlog back sends what is over its limit as a new OVERLOAD (repeated CFP)."""
+    model.repeat_cfp = True
+    p = ProcessorAgent(model, capacity=2)  # limit 6
+    p.queue = tasks(2, 2)
+    replies = exchange(model, p.unique_id, BACKLOG, [Task(5, "matrix", 4, 50), Task(6, "matrix", 3, 50)])
+    overloads = [m for m in replies if m.performative == OVERLOAD]
+    assert [[t.cost for t in m.content] for m in overloads] == [[3]]
+    assert p.queued_ops <= p.limit and p.overloads_sent == 1
+
+
+def test_no_repeat_when_disabled(model):
+    model.repeat_cfp = False
+    p = ProcessorAgent(model, capacity=2)
+    replies = exchange(model, p.unique_id, BACKLOG, tasks(4, 4, 4))
+    assert replies == [] and p.queued_ops > p.limit
+
+
+def test_status_shows_limit_and_overloads(model):
+    p = ProcessorAgent(model, capacity=2)
+    exchange(model, p.unique_id, ASSIGN, tasks(4, 3, 2))
+    text = p.status()
+    assert "limit 6 op" in text and "excess at start 3 op" in text and "1 OVERLOAD sent" in text

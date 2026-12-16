@@ -13,6 +13,11 @@ class FakeModel(mesa.Model):
         self.deadline_steps = 3
         self.cfp_timeout = 2
         self.strategy = "cfp"
+        self.repeat_cfp = False
+        self.max_helpers = None
+        self.helper_power = None
+        self.processors = []
+        self.queue_requests = 0
         self.dispatcher_id = 0
         self.helper_ops = 8
         self.helper_capacity = 4
@@ -30,4 +35,4 @@ class FakeModel(mesa.Model):
 
 @pytest.fixture
 def model():
-    return FakeModel()
+    return FakeModel()

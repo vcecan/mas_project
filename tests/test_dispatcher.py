@@ -1,7 +1,8 @@
 from conftest import FakeModel
 
+from mas_project.agents import ProcessorAgent
 from mas_project.dispatcher import DispatcherAgent, allocate, pack
-from mas_project.messages import ACCEPT_PROPOSAL, CFP, DONE, OVERLOAD, PROPOSE, REFUSE
+from mas_project.messages import ACCEPT_PROPOSAL, BACKLOG, CFP, DONE, OVERLOAD, PROPOSE, REFUSE
 from mas_project.tasks import Task
 
 P1, P2, P3 = 101, 102, 103  # processor ids; no real processors needed, the tests reply for them
@@ -83,7 +84,7 @@ def test_leftover_goes_back_to_overloaded_processor(model):
     model.mailbox.send(P2, d.unique_id, PROPOSE, 2, 1)
     at_step(model, 2, d)
     at_step(model, 3, d)
-    assert [costs(m.content) for m in received(model, P1, ACCEPT_PROPOSAL)] == [[5]]
+    assert [costs(m.content) for m in received(model, P1, BACKLOG)] == [[5]]
 
 
 def test_random_strategy_never_calls_for_proposals(model):
@@ -92,7 +93,7 @@ def test_random_strategy_never_calls_for_proposals(model):
     model.mailbox.send(P1, d.unique_id, OVERLOAD, tasks(5))
     at_step(model, 1, d)
     at_step(model, 2, d)
-    assert [costs(m.content) for m in received(model, P1, ACCEPT_PROPOSAL)] == [[5]]
+    assert [costs(m.content) for m in received(model, P1, BACKLOG)] == [[5]]
     assert d.rounds == 0
 
 
@@ -131,3 +132,48 @@ def test_replies_with_room_need_no_helpers(model):
     at_step(model, 2, d)
     assert model.helpers == []
     assert [costs(m.content) for m in received(model, P2, ACCEPT_PROPOSAL)] == [[5]]
+
+
+def test_second_overload_is_added_not_overwritten(model):
+    d = DispatcherAgent(model, [P1, P2])
+    model.mailbox.send(P1, d.unique_id, OVERLOAD, tasks(4))
+    model.mailbox.send(P1, d.unique_id, OVERLOAD, [Task(10, "matrix", 3, 50)])
+    model.steps = 1
+    for msg in model.mailbox.receive(d.unique_id):
+        d.handle(msg)
+    assert costs(d.pending_overloads[P1]) == [4, 3]
+
+
+def test_helper_limit_rest_stays_with_processor(model):
+    model.strategy = "cfp_helpers"
+    model.max_helpers = 1
+    d = DispatcherAgent(model, [P1, P2])
+    model.mailbox.send(P1, d.unique_id, OVERLOAD, tasks(8, 5, 3, 2))  # 3 helpers without a limit
+    at_step(model, 1, d)
+    model.mailbox.send(P2, d.unique_id, REFUSE, None, 1)
+    at_step(model, 2, d)
+    assert len(model.helpers) == 1 and d.helper_ops == 8
+    assert [sorted(costs(m.content)) for m in received(model, P1, BACKLOG)] == [[2, 3, 5]]
+
+
+def test_helper_limit_counts_helpers_still_working(model):
+    model.strategy = "cfp_helpers"
+    model.max_helpers = 0
+    d = DispatcherAgent(model, [P1])
+    model.mailbox.send(P1, d.unique_id, OVERLOAD, tasks(4))
+    at_step(model, 1, d)
+    at_step(model, 2, d)
+    assert model.helpers == []
+    assert [costs(m.content) for m in received(model, P1, BACKLOG)] == [[4]]
+
+
+def test_helper_power_is_half_of_helped_processor(model):
+    model.strategy = "cfp_helpers"
+    model.helper_power = 0.5
+    p = ProcessorAgent(model, capacity=9)
+    model.processors = [p]
+    d = DispatcherAgent(model, [p.unique_id])
+    model.mailbox.send(p.unique_id, d.unique_id, OVERLOAD, tasks(8, 5))
+    at_step(model, 1, d)
+    at_step(model, 2, d)
+    assert [h.capacity for h in model.helpers] == [5, 5]  # 0.5 x 9 = 4.5, rounded half up

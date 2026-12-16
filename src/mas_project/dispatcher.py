@@ -2,16 +2,19 @@
 
 One round covers every overload known at that moment: send a CFP to the other processors, wait for replies (at most cfp_timeout steps),
 give the excess to the proposers. What nobody could take goes to new HelperAgents ("cfp_helpers")
-or back to the overloaded processor ("cfp"). With "random" nothing is moved.
+or back to the overloaded processor as a backlog ("cfp"). "cfp_helpers" is the method of the assignment.
+Optional, off by default (repeat_cfp=True): with "cfp" a processor that still holds a backlog sends a new OVERLOAD
+(MAS09: "the manager can wait until a busy potential contractor is free"). With "random" nothing is moved.
 
 Needs from the model: mailbox, cfp_timeout, strategy, helper_ops, helper_capacity, helpers, steps, log(agent, text).
 """
+import math
 from dataclasses import dataclass, field
 
 import mesa
 
 from mas_project.agents import HelperAgent
-from mas_project.messages import ACCEPT_PROPOSAL, ASSIGN, CFP, DONE, OVERLOAD, PROPOSE, REFUSE, REJECT_PROPOSAL, Message
+from mas_project.messages import ACCEPT_PROPOSAL, ASSIGN, BACKLOG, CFP, DONE, OVERLOAD, PROPOSE, REFUSE, REJECT_PROPOSAL, Message
 from mas_project.tasks import Task, ops
 
 @dataclass
@@ -77,7 +80,7 @@ class DispatcherAgent(mesa.Agent):
             if self.model.strategy == "random":
                 self.give_back(msg.sender, msg.content)  # baseline: no balancing at all
             else:
-                self.pending_overloads[msg.sender] = msg.content
+                self.pending_overloads.setdefault(msg.sender, []).extend(msg.content)
         elif msg.performative == DONE:
             name = next(h.name for h in self.model.helpers if h.unique_id == msg.sender)
             self.model.log(self, f"{name} finished {msg.content} op")
@@ -112,28 +115,46 @@ class DispatcherAgent(mesa.Agent):
                 self.model.mailbox.send(self.unique_id, pid, ACCEPT_PROPOSAL, batches[pid], r.id)
             else:
                 self.model.mailbox.send(self.unique_id, pid, REJECT_PROPOSAL, None, r.id)
-        for pid, tasks in r.overloads.items():
-            rest = [t for t in tasks if t in leftover]
+        rests = {pid: [t for t in tasks if t in leftover] for pid, tasks in r.overloads.items()}
+        for pid, rest in rests.items():
             if rest and self.model.strategy == "cfp_helpers":
                 self.create_helpers(pid, rest)
             elif rest:
                 self.give_back(pid, rest)
 
     def create_helpers(self, processor_id: int, tasks: list[Task]) -> None:
-        """Create enough helpers to cover tasks that no processor has room for."""
+        """Create enough helpers to cover tasks that no processor has room for.
+
+        Optional limits (benchmark, not in the assignment): with model.max_helpers, at most that many helpers may exist
+        at the same time and the tasks that do not fit stay with the processor as a backlog; with model.helper_power,
+        a helper works helper_power x the speed of the processor it helps instead of the fixed helper_capacity."""
         groups = pack(tasks, self.model.helper_ops)
-        self.helper_ops += ops(tasks)
-        self.model.log(self, f"no room elsewhere: creating {len(groups)} helpers for Processor {processor_id} "
-                             f"({ops(tasks)} op)")
+        rest: list[Task] = []
+        if self.model.max_helpers is not None:
+            free = max(0, self.model.max_helpers - sum(h in self.model.agents for h in self.model.helpers))
+            groups, rest = groups[:free], [t for g in groups[free:] for t in g]
+        if self.model.helper_power is None:
+            capacity = self.model.helper_capacity
+        else:
+            helped = next(p for p in self.model.processors if p.unique_id == processor_id)
+            capacity = max(1, math.floor(self.model.helper_power * helped.capacity + 0.5))
+        if groups:
+            given = [t for g in groups for t in g]
+            self.helper_ops += ops(given)
+            self.model.log(self, f"no room elsewhere: creating {len(groups)} helpers ({capacity} op/step) for "
+                                 f"Processor {processor_id} ({ops(given)} op)")
         for group in groups:
-            helper = HelperAgent(self.model, self.model.helper_capacity, self.model.helper_ops, processor_id)
+            helper = HelperAgent(self.model, capacity, self.model.helper_ops, processor_id)
             self.model.helpers.append(helper)
             self.model.mailbox.send(self.unique_id, helper.unique_id, ASSIGN, group)
+        if rest:
+            self.model.log(self, f"helper limit {self.model.max_helpers} reached")
+            self.give_back(processor_id, rest)
 
     def give_back(self, processor_id: int, tasks: list[Task]) -> None:
-        """Nobody can take these: the overloaded processor keeps them as a backlog past its limit."""
+        """Nobody can take these now: the overloaded processor keeps them as a backlog past its limit."""
         self.model.log(self, f"no room elsewhere: Processor {processor_id} keeps {ops(tasks)} op as backlog")
-        self.model.mailbox.send(self.unique_id, processor_id, ACCEPT_PROPOSAL, tasks)
+        self.model.mailbox.send(self.unique_id, processor_id, BACKLOG, tasks)
 
     def status(self) -> str:
         return (f"{self.rounds} rounds, moved {self.redistributed_ops} op to processors, "

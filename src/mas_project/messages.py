@@ -15,7 +15,8 @@ REFUSE = "REFUSE"                    # processor -> dispatcher: I'm full
 ACCEPT_PROPOSAL = "ACCEPT_PROPOSAL"  # dispatcher -> processor: take these tasks
 REJECT_PROPOSAL = "REJECT_PROPOSAL"  # dispatcher -> processor: not needed this time
 DONE = "DONE"                        # helper -> dispatcher: finished my tasks
-PERFORMATIVES = {ASSIGN, REPORT_OK, OVERLOAD, CFP, PROPOSE, REFUSE, ACCEPT_PROPOSAL, REJECT_PROPOSAL, DONE}
+BACKLOG = "BACKLOG"                  # dispatcher -> overloaded processor: nobody can take these now, keep them
+PERFORMATIVES = {ASSIGN, REPORT_OK, OVERLOAD, CFP, PROPOSE, REFUSE, ACCEPT_PROPOSAL, REJECT_PROPOSAL, DONE, BACKLOG}
 
 
 @dataclass(frozen=True)
@@ -50,4 +51,4 @@ class Mailbox:
         now = self._clock()
         inbox = self._inboxes[agent_id]
         self._inboxes[agent_id] = [m for m in inbox if m.sent_step >= now]  # this step's mail waits
-        return [m for m in inbox if m.sent_step < now]
+        return [m for m in inbox if m.sent_step < now]
