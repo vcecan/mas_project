@@ -27,7 +27,7 @@ def test_same_seed_same_events(docs):
     assert run(seed=42, documents=docs).events == run(seed=42, documents=docs).events
 
 
-@pytest.mark.parametrize("strategy", ["random", "queue", "cfp", "cfp_helpers"])
+@pytest.mark.parametrize("strategy", ["random", "cfp", "cfp_helpers"])
 @pytest.mark.parametrize("seed", [1, 2, 3])
 def test_heavy_load_every_task_once(docs, strategy, seed):
     model = run(seed=seed, documents=docs, strategy=strategy, n_tasks=100)
@@ -38,14 +38,6 @@ def test_heavy_load_every_task_once(docs, strategy, seed):
         assert model.helpers == []
     for h in model.helpers:
         assert sum(t.cost for t in h.done) <= h.max_ops
-
-
-def test_queue_never_overloads(docs):
-    model = LoadBalancingModel(seed=1, documents=docs, strategy="queue", n_tasks=100)
-    while model.running and model.steps < 200:
-        model.step()
-        assert all(p.queued_ops <= p.limit for p in model.processors)
-    assert not model.running and model.mailbox.sent == 0 and model.shared_queue == []
 
 
 def test_heavy_load_creates_helpers(docs):
@@ -63,3 +55,12 @@ def test_rejects_bad_parameters(docs, bad):
 def test_rejects_too_short_cfp_timeout(docs):
     with pytest.raises(ValueError):
         LoadBalancingModel(cfp_timeout=1, documents=docs)
+
+def test_queue_history_has_one_entry_per_step_and_ends_empty(docs):
+    model = run(seed=1, documents=docs, n_tasks=60)
+    assert len(model.queue_history) == model.steps and model.queue_history[-1] == 0
+
+
+def test_rejects_limit_below_biggest_task(docs):
+    with pytest.raises(ValueError):
+        LoadBalancingModel(min_capacity=2, deadline_steps=3, documents=docs)  # limit 6 < 8

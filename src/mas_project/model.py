@@ -21,6 +21,8 @@ class LoadBalancingModel(mesa.Model):
         super().__init__(rng=seed)
         if cfp_timeout < 2:
             raise ValueError("cfp_timeout must be >= 2: a reply to a CFP arrives 2 steps after it is sent")
+        if min_capacity * deadline_steps < MAX_TASK_COST:
+            raise ValueError(f"min_capacity * deadline_steps must be >= {MAX_TASK_COST}, the biggest task")
         if helper_ops < MAX_TASK_COST:
             raise ValueError(f"helper_ops must be >= {MAX_TASK_COST}, the biggest task")
         self.helper_ops = helper_ops            # ops one helper can do in total
@@ -32,7 +34,8 @@ class LoadBalancingModel(mesa.Model):
         self.key = Fernet.generate_key()
         self.mailbox = Mailbox(lambda: self.steps)
         self.events: list[tuple[int, str, str]] = []
-        self.shared_queue: list = []  # used only by the "queue" strategy
+        self.task_queue: list = []              # tasks waiting for a processor or helper; the Dispatcher fills it
+        self.queue_history: list[int] = []      # len(task_queue) after each step
 
         self.workload = make_workload(n_tasks, self.random, documents if documents is not None else load_documents())
         self.processors = [ProcessorAgent(self, self.random.randint(min_capacity, max_capacity))
@@ -51,6 +54,7 @@ class LoadBalancingModel(mesa.Model):
         self.agents_by_type[ProcessorAgent].shuffle_do("step")
         if HelperAgent in self.agents_by_type:
             self.agents_by_type[HelperAgent].shuffle_do("step")
+        self.queue_history.append(len(self.task_queue))
         self.running = sum(len(w.done) for w in [*self.processors, *self.helpers]) < len(self.workload)
 
 

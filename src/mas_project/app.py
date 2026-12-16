@@ -25,7 +25,7 @@ def Summary(model):
         start = ", ".join(f"{p.name}: {ops(model.distributor.assigned[p.unique_id])} op (limit {p.limit})"
                           for p in model.processors)
     else:
-        start = "nothing yet" if model.strategy != "queue" else "nothing, processors take tasks from the shared queue"
+        start = "nothing yet"
     overload_reports = sum(1 for _, _, text in model.events if text.startswith("OVERLOADED"))
     over_limit = sum(p.queued_ops > p.limit for p in model.processors)
     active = sum(h in model.agents for h in model.helpers)
@@ -91,7 +91,7 @@ params = {
     "n_processors": slider("Processors", 6, 2, 10),
     "helper_ops": slider("Operations per helper", 8, 8, 20),
     "strategy": {"type": "Select", "label": "Strategy", "value": "cfp_helpers",
-                 "values": ["random", "queue", "cfp", "cfp_helpers"]},
+                 "values": ["random", "cfp", "cfp_helpers"]},
     "seed": slider("Seed", 7, 1, 50),
 }
 

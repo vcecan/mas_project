@@ -18,8 +18,7 @@ from mas_project.model import LoadBalancingModel
 
 OUT = Path(__file__).parent / "report.html"
 SEEDS = [1, 7, 21]
-STRATEGIES = {"random": ("no balancing", "#257de0"), "queue": ("shared queue", "#34495e"),
-              "cfp": ("balancing", "#f47230"), "cfp_helpers": ("balancing + helpers", "#00b894")}
+STRATEGIES = {"random": ("no balancing", "#257de0"), "cfp": ("balancing", "#f47230"), "cfp_helpers": ("balancing + helpers", "#00b894")}
 # performance: 40 tasks, 3 system sizes
 PERF_PROCESSORS = [3, 6, 10]
 PERF_TASKS = 40
