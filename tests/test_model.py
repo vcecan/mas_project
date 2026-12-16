@@ -1,12 +1,6 @@
 import pytest
 
-from mas_project.dataset import load_documents
 from mas_project.model import LoadBalancingModel
-
-
-@pytest.fixture(scope="module")
-def docs():
-    return load_documents()
 
 
 def run(**params):

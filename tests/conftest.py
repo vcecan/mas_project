@@ -2,6 +2,7 @@ import mesa
 import pytest
 from cryptography.fernet import Fernet
 
+from mas_project.dataset import load_documents
 from mas_project.messages import Mailbox
 
 
@@ -32,3 +33,8 @@ class FakeModel(mesa.Model):
 @pytest.fixture
 def model():
     return FakeModel()
+
+
+@pytest.fixture(scope="session")
+def docs():
+    return load_documents()

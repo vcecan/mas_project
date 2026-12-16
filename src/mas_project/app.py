@@ -28,12 +28,13 @@ def Summary(model):
         start = "nothing yet"
     overload_reports = sum(1 for _, _, text in model.events if text.startswith("OVERLOADED"))
     over_limit = sum(p.queued_ops > p.limit for p in model.processors)
-    active = sum(h in model.agents for h in model.helpers)
+    busy = sum(not h.idle for h in model.helpers)
     solara.Markdown(f"**Step {model.steps}** ({state}): {done} of {len(model.workload)} tasks done  \n"
                     f"**Assigned at start:** {start}  \n"
                     f"**Overloaded processors (OVERLOAD sent):** {overload_reports}  \n"
                     f"**Processors over their limit now:** {over_limit}  \n"
-                    f"**Helpers created:** {len(model.helpers)} ({active} still working)  \n"
+                    f"**Queue:** {len(model.task_queue)} tasks ({ops(model.task_queue)} op)  \n"
+                    f"**Helpers:** {busy} busy, {len(model.helpers) - busy} idle, {len(model.helpers)} of {model.max_helpers} used  \n"
                     f"**Messages sent:** {model.mailbox.sent}  \n"
                     f"**Distributor:** {model.distributor.status()}  \n"
                     f"**Dispatcher:** {model.dispatcher.status()}")
@@ -43,9 +44,8 @@ def Summary(model):
 def Queues(model):
     """Work waiting at each processor and helper, compared with the most it accepts."""
     update_counter.get()
-    helpers = [h for h in model.helpers if h in model.agents]
-    workers = [*model.processors, *helpers]
-    limits = [p.limit for p in model.processors] + [h.max_ops for h in helpers]
+    workers = model.processors
+    limits = [p.limit for p in workers]
     fig = Figure(figsize=(7, 0.6 + 0.35 * len(workers)), layout="constrained")
     ax = fig.subplots()
     names = [w.name for w in workers]
@@ -59,17 +59,35 @@ def Queues(model):
     ax.set_xlabel("operations")
     ax.spines[["top", "right"]].set_visible(False)
     ax.legend(frameon=False, loc="lower left", bbox_to_anchor=(0, 1), ncols=3)
-    with solara.Column(style={"max-height": "400px", "overflow-y": "auto", "overflow-x": "hidden"}):  # many helpers: scroll, do not grow
-        solara.FigureMatplotlib(fig)
+    solara.FigureMatplotlib(fig)
+
+
+@solara.component
+def TaskQueue(model):
+    """The Dispatcher's queue: how long it was after each step, and what is waiting now."""
+    update_counter.get()
+    queue = sorted(model.task_queue, key=lambda t: t.cost, reverse=True)
+    fig = Figure(figsize=(7, 2), layout="constrained")
+    ax = fig.subplots()
+    ax.step(range(1, len(model.queue_history) + 1), model.queue_history, where="post", color="#257de0")
+    ax.set_xlabel("step")
+    ax.set_ylabel("tasks waiting")
+    ax.set_ylim(bottom=0)
+    ax.spines[["top", "right"]].set_visible(False)
+    rows = "\n".join(f"| T{t.id} | {t.kind} | {t.cost} |" for t in queue)
+    solara.Markdown(f"### Task queue: {len(queue)} tasks ({ops(queue)} op)")
+    solara.FigureMatplotlib(fig)
+    with solara.Column(style={"max-height": "300px", "overflow-y": "auto"}):
+        solara.Markdown(f"| Task | Kind | Ops |\n|---|---|---|\n{rows}")
 
 
 @solara.component
 def Status(model):
     update_counter.get()
     rows = [f"| {a.name} | {a.status()} |" for a in [model.distributor, model.dispatcher, *model.processors]]
-    for h in model.helpers:  # every helper ever created, also the ones that already removed themselves
-        state = "working" if h in model.agents else "finished, removed"
-        rows.append(f"| {h.name} | helps Processor {h.assists}, {state}: {h.status()} |")
+    for h in model.helpers:
+        state = f"working on T{h.queue[0].id} ({h.queued_ops} op left)" if h.queue else "idle"
+        rows.append(f"| {h.name} | {state}, done {len(h.done)} tasks ({ops(h.done)} op) |")
     with solara.Column(style={"max-height": "400px", "overflow-y": "auto"}):
         solara.Markdown(f"### Agents ({len(rows)})\n| Agent | Status |\n|---|---|\n" + "\n".join(rows))
 
@@ -89,11 +107,11 @@ def slider(label, value, low, high):
 params = {
     "n_tasks": slider("Tasks", 40, 10, 100),
     "n_processors": slider("Processors", 6, 2, 10),
-    "helper_ops": slider("Operations per helper", 8, 8, 20),
+    "max_helpers": slider("Max helpers", 3, 0, 20),
     "strategy": {"type": "Select", "label": "Strategy", "value": "cfp_helpers",
                  "values": ["random", "cfp", "cfp_helpers"]},
     "seed": slider("Seed", 7, 1, 50),
 }
 
-page = SolaraViz(LoadBalancingModel(seed=7, n_tasks=40), components=[Summary, Queues, Status, Events],
+page = SolaraViz(LoadBalancingModel(seed=7, n_tasks=40), components=[Summary, TaskQueue, Queues, Status, Events],
                  model_params=params, name="Multi-agent load balancing", play_interval=500)
