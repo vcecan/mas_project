@@ -2,7 +2,7 @@
 
 A processor executes `capacity` ops per step and accepts work it can finish within `deadline_steps`,
 so its limit is capacity x deadline_steps. Work beyond the limit is reported to the dispatcher.
-A helper takes a fixed, small number of ops once, then removes itself.
+A helper holds one task at a time and has no queue; when it finishes it tells the dispatcher and waits for the next task.
 
 Needs from the model: mailbox, dispatcher_id, deadline_steps, key, log(agent, text).
 """
@@ -104,22 +104,25 @@ class ProcessorAgent(WorkerAgent):
 
 
 class HelperAgent(WorkerAgent):
-    """Takes part of one processor's excess: at most max_ops in total. Reports DONE, then removes itself."""
+    """Does one task at a time and has no queue of its own. Reports DONE when it finishes, then waits idle for the next task."""
     role = "Helper"
 
-    def __init__(self, model: mesa.Model, capacity: int, max_ops: int, assists: int):
+    def __init__(self, model: mesa.Model, capacity: int):
         super().__init__(model, capacity)
-        self.max_ops = max_ops
-        self.assists = assists  # id of the processor it helps
-        self.model.log(self, f"created to help Processor {assists}, can do {max_ops} op")
+        self.model.log(self, "created")
+
+    @property
+    def idle(self) -> bool:
+        return not self.queue
 
     def step(self) -> None:
         for msg in self.model.mailbox.receive(self.unique_id):
             if msg.performative == ASSIGN:
+                if not self.idle:
+                    raise ValueError(f"{self.name} is busy and cannot take another task")
                 self.queue.extend(msg.content)
-                self.model.log(self, f"took {len(msg.content)} tasks ({self.queued_ops}/{self.max_ops} op)")
+                self.model.log(self, f"took T{msg.content[0].id} ({self.queued_ops} op)")
+        busy = not self.idle
         self.work()
-        if self.done and not self.queue:
-            self.model.log(self, f"finished {ops(self.done)} op, removing itself")
-            self.model.mailbox.send(self.unique_id, self.model.dispatcher_id, DONE, ops(self.done))
-            self.remove()
+        if busy and self.idle:
+            self.model.mailbox.send(self.unique_id, self.model.dispatcher_id, DONE, self.done[-1].cost)

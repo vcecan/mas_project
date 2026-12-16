@@ -36,8 +36,7 @@ def test_heavy_load_every_task_once(docs, strategy, seed):
     assert done == [t.id for t in model.workload]
     if strategy != "cfp_helpers":
         assert model.helpers == []
-    for h in model.helpers:
-        assert sum(t.cost for t in h.done) <= h.max_ops
+    assert len(model.helpers) <= model.max_helpers
 
 
 def test_heavy_load_creates_helpers(docs):
@@ -46,7 +45,7 @@ def test_heavy_load_creates_helpers(docs):
     assert sum(t.cost for h in model.helpers for t in h.done) == model.dispatcher.helper_ops
 
 
-@pytest.mark.parametrize("bad", [{"helper_ops": 7}])
+@pytest.mark.parametrize("bad", [{"max_helpers": -1}])
 def test_rejects_bad_parameters(docs, bad):
     with pytest.raises(ValueError):
         LoadBalancingModel(documents=docs, **bad)

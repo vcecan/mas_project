@@ -16,16 +16,16 @@ from mas_project.tasks import MAX_TASK_COST, make_workload
 class LoadBalancingModel(mesa.Model):
     def __init__(self, n_processors: int = 6, n_tasks: int = 30, min_capacity: int = 3, max_capacity: int = 10,
                  deadline_steps: int = 3, cfp_timeout: int = 2, strategy: str = "cfp_helpers",
-                 helper_ops: int = 8, helper_capacity: int = 4,
+                 max_helpers: int = 3, helper_capacity: int = 4,
                  seed: int | None = None, documents: list[Document] | None = None):
         super().__init__(rng=seed)
         if cfp_timeout < 2:
             raise ValueError("cfp_timeout must be >= 2: a reply to a CFP arrives 2 steps after it is sent")
         if min_capacity * deadline_steps < MAX_TASK_COST:
             raise ValueError(f"min_capacity * deadline_steps must be >= {MAX_TASK_COST}, the biggest task")
-        if helper_ops < MAX_TASK_COST:
-            raise ValueError(f"helper_ops must be >= {MAX_TASK_COST}, the biggest task")
-        self.helper_ops = helper_ops            # ops one helper can do in total
+        if max_helpers < 0:
+            raise ValueError("max_helpers must be >= 0")
+        self.max_helpers = max_helpers          # most helpers that may exist at the same time
         self.helper_capacity = helper_capacity  # ops one helper does per step
         self.helpers: list[HelperAgent] = []    # every helper ever created
         self.deadline_steps = deadline_steps
