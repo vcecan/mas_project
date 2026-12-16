@@ -5,7 +5,7 @@ Random work makes some processors too busy. The agents fix this by sending messa
 - **Distributor**: gives out all tasks at random, once, in step 1.
 - **Processor**: keeps the work it can finish in 3 steps and reports the rest.
 - **Dispatcher**: asks processors that are not overloaded who has room and moves the extra work there.
-- **Helper**: created by the Dispatcher for work nobody else can take. Does at most 8 operations, then removes itself.
+- **Helper**: created by the Dispatcher for work no processor has room for, at most `max_helpers` at a time. Takes one task, then reports DONE and waits idle for the next one.
 
 One operation is, for example, encrypting 100 KB. Tasks cost 1 to 8 operations.
 
