@@ -10,7 +10,7 @@ from mesa.visualization import SolaraViz
 from mesa.visualization.utils import update_counter
 
 from mas_project.model import LoadBalancingModel
-from mas_project.tasks import ops
+from mas_project.tasks import MAX_TASK_COST, ops
 
 # Windows may serve .mjs files as plain text; browsers then refuse to load them
 mimetypes.add_type("application/javascript", ".mjs")
@@ -42,10 +42,10 @@ def Summary(model):
 
 @solara.component
 def Queues(model):
-    """Work waiting at each processor and helper, compared with the most it accepts."""
+    """Work waiting at each processor and helper, compared with the most it accepts (a helper: one task, at most 8 op)."""
     update_counter.get()
-    workers = model.processors
-    limits = [p.limit for p in workers]
+    workers = [*model.processors, *model.helpers]
+    limits = [p.limit for p in model.processors] + [MAX_TASK_COST] * len(model.helpers)  # a helper holds one task
     fig = Figure(figsize=(7, 0.6 + 0.35 * len(workers)), layout="constrained")
     ax = fig.subplots()
     names = [w.name for w in workers]
