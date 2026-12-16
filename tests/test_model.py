@@ -63,3 +63,25 @@ def test_queue_history_has_one_entry_per_step_and_ends_empty(docs):
 def test_rejects_limit_below_biggest_task(docs):
     with pytest.raises(ValueError):
         LoadBalancingModel(min_capacity=2, deadline_steps=3, documents=docs)  # limit 6 < 8
+
+
+@pytest.mark.parametrize("strategy", ["cfp", "cfp_helpers"])
+def test_no_processor_ever_exceeds_its_limit(docs, strategy):
+    model = LoadBalancingModel(seed=3, documents=docs, strategy=strategy, n_tasks=100)
+    while model.running and model.steps < 300:
+        model.step()
+        assert all(p.queued_ops <= p.limit for p in model.processors)
+    assert not model.running
+
+
+def test_helpers_are_capped_and_reused(docs):
+    model = run(seed=1, documents=docs, n_tasks=100, max_helpers=2)
+    assert len(model.helpers) == 2 and any(len(h.done) > 1 for h in model.helpers)
+
+
+def test_cfp_helpers_without_helpers_still_finishes_and_goes_quiet(docs):
+    model = run(seed=1, documents=docs, n_tasks=100, max_helpers=0)
+    assert not model.running and not model.helpers
+    sent = model.mailbox.sent
+    model.step()
+    assert model.mailbox.sent == sent
