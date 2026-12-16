@@ -36,7 +36,14 @@ body { background: var(--bg); color: var(--fg); font: 15px/1.6 var(--sans); }
   padding-block: 40px 64px;
   display: grid; gap: 40px;
 }
-header { display: grid; gap: 10px; max-width: 68ch; }
+header { display: grid; gap: 10px; }
+.intro { display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: start; }
+.agents { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.ops { border-collapse: collapse; font-size: 13px; background: var(--panel); border: 1px solid var(--line); }
+.ops th, .ops td { padding: 5px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.ops th { color: var(--muted); font-weight: 500; }
+@media screen and (max-width: 800px) { .intro { grid-template-columns: 1fr; } }
+@media print { .ops { font-size: 11px; } .ops th, .ops td { padding: 4px 6px; white-space: normal; } }
 .eyebrow { font: 500 12px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 h1 { margin: 0; font-size: clamp(26px, 4vw, 34px); line-height: 1.15; font-weight: 600; text-wrap: balance; }
 header p { margin: 0; color: var(--muted); }
@@ -76,18 +83,39 @@ svg .rule { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 4; }
 svg .mk { fill: var(--fg); }
 svg .mk-acc { fill: var(--accent); }
 svg .mk-plan { fill: var(--planned); }
+/* Print / PDF: fit each diagram to the page width and keep it on one page */
+@media print {
+  figure svg { min-width: 0; }
+  .scroll { overflow: visible; padding: 8px; }
+  section { break-inside: avoid; }
+  .wrap { padding-block: 0; gap: 24px; }
+}
 </style>
 
 <div class="wrap">
   <header>
     <div class="eyebrow">Topic 5 · Mesa 3.5</div>
-    <h1>Multi-agent load balancing, in three diagrams</h1>
-    <p>Processors get random work, report overloads, the dispatcher moves the excess through Contract Net rounds (CFP), and helpers take what nobody else can. The system view shows what talks to what, the workflow shows one overload being fixed step by step, and the structure view shows how the code is split.</p>
+    <h1>Multi-agent load balancing in a distributed system</h1>
+    <div class="intro">
+      <ul class="agents">
+        <li><b>DistributorAgent</b>: assigns all tasks to the processors at random, once, at the start.</li>
+        <li><b>ProcessorAgent</b>: does 3–10 op per step and accepts up to its limit (capacity × 3); reports the excess to the Dispatcher (OVERLOAD).</li>
+        <li><b>DispatcherAgent</b>: asks the processors with free room (CFP) and moves the excess to the one with the most room.</li>
+        <li><b>HelperAgent</b>: created by the Dispatcher for work nobody can take; at most 8 op, 4 op per step, then it removes itself.</li>
+        <li><b>Mailbox</b>: one inbox per agent; a message sent in step t is read in step t+1.</li>
+      </ul>
+      <table class="ops">
+        <tr><th>Task</th><th>Data</th><th>1 op =</th><th>Cost</th></tr>
+        <tr><td>encrypt</td><td>PG-19 books, chunks ≤ 800 KB</td><td>100 KB</td><td>1–8 op</td></tr>
+        <tr><td>matrix</td><td>random n × n matrices, n = 50–400</td><td>50 rows</td><td>1–8 op</td></tr>
+        <tr><td>stats</td><td>random samples, 1000–8000 values</td><td>1000 values</td><td>1–8 op</td></tr>
+      </table>
+    </div>
   </header>
 
   <!-- 1. SYSTEM -->
   <section>
-    <h2>1 · System <small>what exists and how it connects</small></h2>
+    <h2>1 · System</h2>
     <figure>
       <div class="scroll">
         <svg viewBox="0 0 960 630" role="img" aria-label="System diagram: the model loads documents into a workload, the agents talk only through the mailbox, processors run real work in work.py, and every agent writes to one event log.">
@@ -97,12 +125,24 @@ svg .mk-plan { fill: var(--planned); }
             <marker id="s1p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk-plan" d="M0,0 L10,5 L0,10 z"/></marker>
           <marker id="s1n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk" d="M0,0 L10,5 L0,10 z"/></marker></defs>
 
-          <!-- data file -->
-          <rect class="box" x="55" y="20" width="200" height="52" rx="6"/>
-          <text class="t m" x="155" y="42" text-anchor="middle">data/documents.jsonl</text>
-          <text class="s" x="155" y="60" text-anchor="middle">55 chunks · each ≤ 800 KB</text>
-          <line class="a" x1="155" y1="72" x2="155" y2="157" marker-end="url(#s1)"/>
-          <text class="lbl" x="166" y="92">load_documents() · offline</text>
+          <!-- task data: books for encryption, generated numbers for the other two kinds -->
+          <rect class="box" x="35" y="14" width="220" height="64" rx="6"/>
+          <text class="t m" x="145" y="34" text-anchor="middle">data/documents.jsonl</text>
+          <text class="s" x="145" y="51" text-anchor="middle">PG-19 books · 55 chunks ≤ 800 KB</text>
+          <text class="s" x="145" y="67" text-anchor="middle">→ encrypt tasks</text>
+          <rect class="box" x="275" y="14" width="190" height="64" rx="6"/>
+          <text class="t" x="370" y="34" text-anchor="middle">random matrices</text>
+          <text class="s" x="370" y="51" text-anchor="middle">n × n, n = 50–400</text>
+          <text class="s" x="370" y="67" text-anchor="middle">→ matrix tasks</text>
+          <rect class="box" x="485" y="14" width="190" height="64" rx="6"/>
+          <text class="t" x="580" y="34" text-anchor="middle">random samples</text>
+          <text class="s" x="580" y="51" text-anchor="middle">1000–8000 values</text>
+          <text class="s" x="580" y="67" text-anchor="middle">→ stats tasks</text>
+          <line class="a" x1="145" y1="78" x2="145" y2="157" marker-end="url(#s1)"/>
+          <line class="a" x1="370" y1="78" x2="215" y2="157" marker-end="url(#s1)"/>
+          <line class="a" x1="580" y1="78" x2="235" y2="157" marker-end="url(#s1)"/>
+          <text class="lbl" x="153" y="94">load_documents()</text>
+          <text class="lbl" x="450" y="122">generated at random</text>
 
           <!-- model boundary -->
           <rect class="boundary" x="30" y="100" width="900" height="430" rx="14"/>
@@ -158,13 +198,61 @@ svg .mk-plan { fill: var(--planned); }
           <text class="s" x="480" y="603" text-anchor="middle">web page, graph and terminal output</text>
         </svg>
       </div>
-      <figcaption>Everything lives inside one Mesa model. Agents communicate only with messages through the <code>Mailbox</code>; the one direct action is the dispatcher creating helpers. Messages take time: a message sent in step t can be read from step t+1. Processors do the real work through <code>work.py</code>, and every agent writes what it does to the shared events log, which the web page and the terminal show.</figcaption>
+    </figure>
+  </section>
+
+
+  <!-- 2. SHARED QUEUE -->
+  <section>
+    <h2>2 · Shared queue</h2>
+    <figure>
+      <div class="scroll">
+        <svg viewBox="0 0 960 520" role="img" aria-label="Shared queue: the distributor puts every task in one shared queue; every processor takes the next task while it fits under its limit; no dispatcher, mailbox or helpers are used.">
+          <defs><marker id="sq" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk" d="M0,0 L10,5 L0,10 z"/></marker>
+          <marker id="sqa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk-acc" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+
+          <rect class="boundary" x="30" y="20" width="900" height="480" rx="14"/>
+          <text class="t" x="910" y="44" text-anchor="end">LoadBalancingModel (strategy = "queue")</text>
+
+          <rect class="box" x="70" y="60" width="170" height="56" rx="6"/><text class="t" x="155" y="83" text-anchor="middle">workload</text><text class="s" x="155" y="102" text-anchor="middle">Tasks · cost 1–8 op</text>
+          <rect class="box" x="300" y="60" width="190" height="56" rx="6"/><text class="t" x="395" y="83" text-anchor="middle">DistributorAgent</text><text class="s" x="395" y="102" text-anchor="middle">step 1 only</text>
+          <line class="a" x1="240" y1="88" x2="297" y2="88" marker-end="url(#sq)"/><text class="lbl" x="268" y="80" text-anchor="middle">given to</text>
+          <line class="a" x1="395" y1="116" x2="395" y2="157" marker-end="url(#sq)"/><text class="lbl" x="405" y="142">puts every task in the queue</text>
+
+          <rect class="box-acc" x="200" y="160" width="560" height="80" rx="6"/>
+          <text class="t" x="480" y="184" text-anchor="middle">shared queue <tspan class="s">(model.shared_queue · first in, first out)</tspan></text>
+          <rect class="note" x="230" y="200" width="52" height="26" rx="4"/><text class="lbl m" x="256" y="218" text-anchor="middle">T1</text><rect class="note" x="292" y="200" width="52" height="26" rx="4"/><text class="lbl m" x="318" y="218" text-anchor="middle">T2</text><rect class="note" x="354" y="200" width="52" height="26" rx="4"/><text class="lbl m" x="380" y="218" text-anchor="middle">T3</text><rect class="note" x="416" y="200" width="52" height="26" rx="4"/><text class="lbl m" x="442" y="218" text-anchor="middle">T4</text><rect class="note" x="478" y="200" width="52" height="26" rx="4"/><text class="lbl m" x="504" y="218" text-anchor="middle">T5</text><rect class="note" x="540" y="200" width="52" height="26" rx="4"/><text class="lbl m" x="566" y="218" text-anchor="middle">T6</text><rect class="note" x="602" y="200" width="52" height="26" rx="4"/><text class="lbl m" x="628" y="218" text-anchor="middle">T7</text><text class="t" x="680" y="218" text-anchor="middle">…</text>
+
+          <line class="a-acc" x1="300" y1="240" x2="225" y2="297" marker-end="url(#sqa)"/>
+          <line class="a-acc" x1="430" y1="240" x2="405" y2="297" marker-end="url(#sqa)"/>
+          <line class="a-acc" x1="600" y1="240" x2="645" y2="297" marker-end="url(#sqa)"/>
+          <text class="lbl-acc" x="690" y="266">pull(), every step from step 2:</text>
+          <text class="lbl-acc" x="690" y="284">take the next task while it fits</text>
+
+          <rect class="box" x="150" y="300" width="150" height="56" rx="6"/>
+          <text class="t" x="225" y="318" text-anchor="middle">Processor 1</text><text class="s" x="225" y="334" text-anchor="middle">3–10 op per step</text><text class="s" x="225" y="349" text-anchor="middle">limit = capacity × 3</text>
+          <rect class="box" x="330" y="300" width="150" height="56" rx="6"/>
+          <text class="t" x="405" y="318" text-anchor="middle">Processor 2</text><text class="s" x="405" y="334" text-anchor="middle">3–10 op per step</text><text class="s" x="405" y="349" text-anchor="middle">limit = capacity × 3</text>
+          <text class="t" x="525" y="333" text-anchor="middle">…</text>
+          <rect class="box" x="570" y="300" width="150" height="56" rx="6"/>
+          <text class="t" x="645" y="318" text-anchor="middle">Processor N</text><text class="s" x="645" y="334" text-anchor="middle">3–10 op per step</text><text class="s" x="645" y="349" text-anchor="middle">limit = capacity × 3</text>
+
+          <line class="a" x1="225" y1="356" x2="350" y2="407" marker-end="url(#sq)"/>
+          <line class="a" x1="405" y1="356" x2="440" y2="407" marker-end="url(#sq)"/>
+          <line class="a" x1="645" y1="356" x2="600" y2="407" marker-end="url(#sq)"/>
+          <rect class="box" x="300" y="410" width="360" height="52" rx="6"/>
+          <text class="t m" x="480" y="432" text-anchor="middle">work.py · execute(task, key)</text>
+          <text class="s" x="480" y="450" text-anchor="middle">Fernet encrypt · NumPy matmul · statistics</text>
+
+          <text class="s" x="480" y="488" text-anchor="middle">Not used here: DispatcherAgent, Mailbox, HelperAgent. 0 messages, and no processor ever goes over its limit.</text>
+        </svg>
+      </div>
     </figure>
   </section>
 
   <!-- 2. WORKFLOW -->
   <section>
-    <h2>2 · Workflow <small>one overload, step by step</small></h2>
+    <h2>3 · Workflow</h2>
     <figure>
       <div class="scroll">
         <svg viewBox="0 0 960 640" role="img" aria-label="One overload: distributor assigns, processors report to the dispatcher, dispatcher asks, moves work, and creates helpers for what is left."><defs>
@@ -177,13 +265,12 @@ svg .mk-plan { fill: var(--planned); }
 <rect class="box" x="780" y="14" width="160" height="52" rx="6"/><text class="t" x="860.0" y="37" text-anchor="middle">Helper</text><text class="s" x="860.0" y="56" text-anchor="middle">only if needed</text>
 <line class="a" x1="100" y1="120" x2="476" y2="120" marker-end="url(#s2)"/><text class="lbl" x="290.0" y="114" text-anchor="middle">ASSIGN [tasks]</text><line class="a" x1="100" y1="148" x2="666" y2="148" marker-end="url(#s2)"/><text class="lbl" x="385.0" y="142" text-anchor="middle">ASSIGN [tasks]</text><line class="a" x1="480" y1="188" x2="294" y2="188" marker-end="url(#s2n)"/><text class="lbl" x="385.0" y="182" text-anchor="middle">OVERLOAD [excess]</text><line class="a" x1="670" y1="216" x2="294" y2="216" marker-end="url(#s2n)"/><text class="lbl" x="480.0" y="210" text-anchor="middle">REPORT_OK</text><line class="a-acc" x1="290" y1="276" x2="666" y2="276" marker-end="url(#s2a)"/><text class="lbl" x="480.0" y="270" text-anchor="middle">CFP: who can take N op?</text><line class="a-acc" x1="670" y1="344" x2="294" y2="344" marker-end="url(#s2a)"/><text class="lbl" x="480.0" y="338" text-anchor="middle">PROPOSE free op / REFUSE</text><line class="a-acc" x1="290" y1="416" x2="666" y2="416" marker-end="url(#s2a)"/><text class="lbl" x="480.0" y="410" text-anchor="middle">ACCEPT_PROPOSAL [tasks]</text><line class="a" x1="290" y1="446" x2="666" y2="446" marker-end="url(#s2)"/><text class="lbl" x="480.0" y="440" text-anchor="middle">REJECT_PROPOSAL (not chosen)</text><rect class="note" x="300" y="466" width="300" height="24" rx="4"/><text class="lbl" x="450" y="482" text-anchor="middle">work left? create enough helpers</text><line class="a" x1="290" y1="526" x2="856" y2="526" marker-end="url(#s2n)"/><text class="lbl" x="575.0" y="520" text-anchor="middle">creates + ASSIGN [tasks left]</text><line class="a" x1="860" y1="596" x2="294" y2="596" marker-end="url(#s2n)"/><text class="lbl" x="575.0" y="590" text-anchor="middle">DONE (when the helper finishes), then it removes itself</text><text class="s" x="480" y="630" text-anchor="middle">One round covers all overloads. If every processor is overloaded, nobody is asked and helpers are created.</text></svg>
       </div>
-      <figcaption>The Distributor acts only in step 1. After that the Dispatcher takes over. A message is read in the step after it is sent. <code>allocate()</code> gives the biggest task first to whoever has the most room. Late replies are ignored.</figcaption>
     </figure>
   </section>
 
   <!-- 3. STRUCTURE -->
   <section>
-    <h2>3 · Structure <small>modules, classes and imports</small></h2>
+    <h2>4 · Structure</h2>
     <figure>
       <div class="scroll">
         <svg viewBox="0 0 960 650" role="img" aria-label="Module structure: model.py imports distributor.py, dispatcher.py and agents.py; agents.py also imports work.py; work.py imports tasks.py; tasks.py imports dataset.py. Only the top four modules use Mesa.">
@@ -229,7 +316,6 @@ svg .mk-plan { fill: var(--planned); }
 
           <line class="a" x1="170" y1="234" x2="170" y2="293" marker-end="url(#s3)"/><polyline class="a" points="325,234 325,468 347,468" marker-end="url(#s3)"/><line class="a" x1="420" y1="234" x2="285" y2="293" marker-end="url(#s3)"/><polyline class="a" points="626,234 626,450 613,450" marker-end="url(#s3)"/><line class="a" x1="690" y1="234" x2="262" y2="293" marker-end="url(#s3)"/><line class="a" x1="730" y1="234" x2="613" y2="325" marker-end="url(#s3)"/><polyline class="a" points="880,234 880,480 613,480" marker-end="url(#s3)"/><line class="a" x1="480" y1="380" x2="480" y2="423" marker-end="url(#s3)"/><line class="a" x1="480" y1="510" x2="480" y2="543" marker-end="url(#s3)"/></svg>
       </div>
-      <figcaption>Arrows mean "imports". Each module only uses the ones below it, and the bottom four never touch Mesa, so they were tested with real data before any agent existed. <code>model.py</code> also imports <code>messages.py</code>, <code>tasks.py</code> and <code>dataset.py</code> to build the run (not drawn). Agents never hold each other's objects: the distributor and dispatcher know processor ids only; the dispatcher also creates helpers, and all talk goes through the <code>Mailbox</code>.</figcaption>
     </figure>
   </section>
 </div>
